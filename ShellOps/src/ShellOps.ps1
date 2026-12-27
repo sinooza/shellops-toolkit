@@ -1,17 +1,21 @@
-﻿# ShellOps v0.1.1 — Helpdesk Tools
-# Windows PowerShell 7.2+ desktop toolkit for helpdesk and IT operations.
-# Review docs/TESTING.md before production use; the public rebrand requires workstation validation.
+# ShellOps v0.2.0-preview — Helpdesk & IT Operations
+# Rebased on the latest supplied working Windows helpdesk toolkit baseline.
+# Includes local diagnostics, embedded MMC, read-only ServiceDesk and a Horizon placeholder.
+# Review docs/TESTING.md; Windows workstation validation is required before production use.
+#        IT Utilities Clear button, duplicate-resize-handler cleanup.
+# Preserves existing local tools, MMC behavior, Horizon placeholder, and
+# read-only ServiceDesk contract. Validate on target Windows workstation.
 
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 
 # Native Windows placeholder for the target field.
-if (-not ("ShellOpsCueBanner" -as [type])) {
+if (-not ("ShellOpsCueBannerV2" -as [type])) {
     Add-Type -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
 
-public static class ShellOpsCueBanner
+public static class ShellOpsCueBannerV2
 {
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern IntPtr SendMessage(
@@ -26,12 +30,12 @@ public static class ShellOpsCueBanner
 }
 
 # Native window helpers used to host MMC inside the ShellOps workspace.
-if (-not ("ShellOpsNativeWindow" -as [type])) {
+if (-not ("ShellOpsNativeWindowV2" -as [type])) {
     Add-Type -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
 
-public static class ShellOpsNativeWindow
+public static class ShellOpsNativeWindowV2
 {
     public const int GWL_STYLE = -16;
     public const long WS_CHILD = 0x40000000L;
@@ -140,7 +144,7 @@ $title.AutoSize = $true
 $header.Controls.Add($title)
 
 $subtitle = New-Object System.Windows.Forms.Label
-$subtitle.Text = "IT OPERATIONS WORKSPACE  |  Version 0.1.0  |  LOCAL TOOLS + OPTIONAL ADD-ONS"
+$subtitle.Text = "IT OPERATIONS WORKSPACE  |  Version 0.2.0-preview  |  LOCAL + SERVICEDESK"
 $subtitle.ForeColor = [System.Drawing.Color]::FromArgb(190, 205, 220)
 $subtitle.Location = New-Object System.Drawing.Point(29, 48)
 $subtitle.AutoSize = $true
@@ -193,8 +197,12 @@ $pingInput.Text = ""
 $utilityPanel.Controls.Add($pingInput)
 
 $form.Add_Shown({
-    [ShellOpsCueBanner]::SetCueBanner(
+    [ShellOpsCueBannerV2]::SetCueBanner(
         $pingInput.Handle, "Enter hostname or IP")
+    try {
+        [ShellOpsCueBannerV2]::SetCueBanner(
+            $sdFilter.Handle, "Filter loaded tickets")
+    } catch {}
 })
 
 # Ping button
@@ -1155,10 +1163,10 @@ function Stop-HostedMmc {
 
 function Set-HostedMmcBounds {
     if ($script:mmcWindowHandle -ne [IntPtr]::Zero -and $mmcHost.ClientSize.Width -gt 0 -and $mmcHost.ClientSize.Height -gt 0) {
-        [void][ShellOpsNativeWindow]::SetWindowPos(
+        [void][ShellOpsNativeWindowV2]::SetWindowPos(
             $script:mmcWindowHandle, [IntPtr]::Zero, 0, 0,
             $mmcHost.ClientSize.Width, $mmcHost.ClientSize.Height,
-            ([ShellOpsNativeWindow]::SWP_NOZORDER -bor [ShellOpsNativeWindow]::SWP_NOACTIVATE))
+            ([ShellOpsNativeWindowV2]::SWP_NOZORDER -bor [ShellOpsNativeWindowV2]::SWP_NOACTIVATE))
     }
 }
 $mmcHost.Add_Resize({ Set-HostedMmcBounds })
@@ -1219,7 +1227,7 @@ function Start-HostedMmc {
             }
 
             if ($handle -eq [IntPtr]::Zero) {
-                $handle = [ShellOpsNativeWindow]::FindTopLevelWindowForProcess($proc.Id)
+                $handle = [ShellOpsNativeWindowV2]::FindTopLevelWindowForProcess($proc.Id)
             }
         } while (
             $handle -eq [IntPtr]::Zero -and
@@ -1234,38 +1242,38 @@ function Start-HostedMmc {
         $script:mmcWindowHandle = $handle
 
         # Convert the top-level MMC window into a child of the ShellOps panel.
-        $oldStyle = [ShellOpsNativeWindow]::GetStyle($handle)
-        $removeStyle = [ShellOpsNativeWindow]::WS_POPUP -bor
-            [ShellOpsNativeWindow]::WS_CAPTION -bor
-            [ShellOpsNativeWindow]::WS_THICKFRAME -bor
-            [ShellOpsNativeWindow]::WS_SYSMENU -bor
-            [ShellOpsNativeWindow]::WS_MINIMIZEBOX -bor
-            [ShellOpsNativeWindow]::WS_MAXIMIZEBOX
+        $oldStyle = [ShellOpsNativeWindowV2]::GetStyle($handle)
+        $removeStyle = [ShellOpsNativeWindowV2]::WS_POPUP -bor
+            [ShellOpsNativeWindowV2]::WS_CAPTION -bor
+            [ShellOpsNativeWindowV2]::WS_THICKFRAME -bor
+            [ShellOpsNativeWindowV2]::WS_SYSMENU -bor
+            [ShellOpsNativeWindowV2]::WS_MINIMIZEBOX -bor
+            [ShellOpsNativeWindowV2]::WS_MAXIMIZEBOX
         $newStyle = ($oldStyle -band (-bnot $removeStyle)) -bor
-            [ShellOpsNativeWindow]::WS_CHILD
-        [ShellOpsNativeWindow]::SetStyle($handle, $newStyle)
+            [ShellOpsNativeWindowV2]::WS_CHILD
+        [ShellOpsNativeWindowV2]::SetStyle($handle, $newStyle)
 
         $parentError = 0
-        [void][ShellOpsNativeWindow]::SetParentChecked($handle, $hostHandle, [ref]$parentError)
+        [void][ShellOpsNativeWindowV2]::SetParentChecked($handle, $hostHandle, [ref]$parentError)
         if ($parentError -ne 0) {
             throw "Windows SetParent failed with error $parentError."
         }
 
-        $actualParent = [ShellOpsNativeWindow]::GetParent($handle)
+        $actualParent = [ShellOpsNativeWindowV2]::GetParent($handle)
         if ($actualParent -ne $hostHandle) {
             throw "Windows did not assign the MMC window to the ShellOps host panel."
         }
 
-        $positioned = [ShellOpsNativeWindow]::SetWindowPos(
+        $positioned = [ShellOpsNativeWindowV2]::SetWindowPos(
             $handle,
             [IntPtr]::Zero,
             0,
             0,
             $mmcHost.ClientSize.Width,
             $mmcHost.ClientSize.Height,
-            ([ShellOpsNativeWindow]::SWP_NOZORDER -bor
-             [ShellOpsNativeWindow]::SWP_NOACTIVATE -bor
-             [ShellOpsNativeWindow]::SWP_FRAMECHANGED)
+            ([ShellOpsNativeWindowV2]::SWP_NOZORDER -bor
+             [ShellOpsNativeWindowV2]::SWP_NOACTIVATE -bor
+             [ShellOpsNativeWindowV2]::SWP_FRAMECHANGED)
         )
 
         if (-not $positioned) {
@@ -1273,7 +1281,7 @@ function Start-HostedMmc {
             throw "Windows SetWindowPos failed with error $positionError."
         }
 
-        [void][ShellOpsNativeWindow]::ShowWindow($handle, [ShellOpsNativeWindow]::SW_SHOW)
+        [void][ShellOpsNativeWindowV2]::ShowWindow($handle, [ShellOpsNativeWindowV2]::SW_SHOW)
         Set-HostedMmcBounds
 
         $selectedConsole = $consoleItems |
@@ -1294,14 +1302,14 @@ function Start-HostedMmc {
         # top-level appearance so the console remains usable for diagnosis.
         if ($handle -ne [IntPtr]::Zero -and $null -ne $oldStyle) {
             try {
-                [ShellOpsNativeWindow]::SetStyle($handle, [long]$oldStyle)
-                [void][ShellOpsNativeWindow]::SetWindowPos(
+                [ShellOpsNativeWindowV2]::SetStyle($handle, [long]$oldStyle)
+                [void][ShellOpsNativeWindowV2]::SetWindowPos(
                     $handle, [IntPtr]::Zero, 0, 0, 0, 0,
-                    ([ShellOpsNativeWindow]::SWP_NOZORDER -bor
-                     [ShellOpsNativeWindow]::SWP_NOACTIVATE -bor
-                     [ShellOpsNativeWindow]::SWP_FRAMECHANGED)
+                    ([ShellOpsNativeWindowV2]::SWP_NOZORDER -bor
+                     [ShellOpsNativeWindowV2]::SWP_NOACTIVATE -bor
+                     [ShellOpsNativeWindowV2]::SWP_FRAMECHANGED)
                 )
-                [void][ShellOpsNativeWindow]::ShowWindow($handle, [ShellOpsNativeWindow]::SW_SHOW)
+                [void][ShellOpsNativeWindowV2]::ShowWindow($handle, [ShellOpsNativeWindowV2]::SW_SHOW)
             } catch {}
         }
         $mmcPlaceholder.Visible = $true
@@ -1327,11 +1335,816 @@ foreach ($item in $consoleItems) {
     $consoleBar.Controls.Add($btn)
 }
 
-# Core navigation. Integrations are distributed separately as optional add-ons.
+function New-WorkspaceLandingPage {
+    param(
+        [string]$Eyebrow,
+        [string]$Summary,
+        [array]$Cards,
+        [string]$FooterText
+    )
+
+    $page = New-Object System.Windows.Forms.Panel
+    $page.Location = New-Object System.Drawing.Point(24, 110)
+    $page.Size = New-Object System.Drawing.Size(800, 500)
+    $page.Anchor = [System.Windows.Forms.AnchorStyles]::Top -bor
+        [System.Windows.Forms.AnchorStyles]::Bottom -bor
+        [System.Windows.Forms.AnchorStyles]::Left -bor
+        [System.Windows.Forms.AnchorStyles]::Right
+    $page.Visible = $false
+    $page.BackColor = [System.Drawing.Color]::Transparent
+
+    $eyebrowLabel = New-Object System.Windows.Forms.Label
+    $eyebrowLabel.Text = $Eyebrow.ToUpperInvariant()
+    $eyebrowLabel.Location = New-Object System.Drawing.Point(0, 0)
+    $eyebrowLabel.Size = New-Object System.Drawing.Size(760, 22)
+    $eyebrowLabel.ForeColor = [System.Drawing.Color]::FromArgb(83, 101, 125)
+    $eyebrowLabel.Font = New-Object System.Drawing.Font("Segoe UI", 9, [System.Drawing.FontStyle]::Bold)
+    $page.Controls.Add($eyebrowLabel)
+
+    $summaryLabel = New-Object System.Windows.Forms.Label
+    $summaryLabel.Text = $Summary
+    $summaryLabel.Location = New-Object System.Drawing.Point(0, 25)
+    $summaryLabel.Size = New-Object System.Drawing.Size(760, 38)
+    $summaryLabel.ForeColor = [System.Drawing.Color]::FromArgb(105, 119, 139)
+    $summaryLabel.Font = New-Object System.Drawing.Font("Segoe UI", 9)
+    $summaryLabel.AutoEllipsis = $true
+    $page.Controls.Add($summaryLabel)
+
+    $cardFlow = New-Object System.Windows.Forms.FlowLayoutPanel
+    $cardFlow.Location = New-Object System.Drawing.Point(0, 76)
+    $cardFlow.Size = New-Object System.Drawing.Size(780, 330)
+    $cardFlow.Anchor = [System.Windows.Forms.AnchorStyles]::Top -bor
+        [System.Windows.Forms.AnchorStyles]::Left -bor
+        [System.Windows.Forms.AnchorStyles]::Right
+    $cardFlow.FlowDirection = [System.Windows.Forms.FlowDirection]::LeftToRight
+    $cardFlow.WrapContents = $true
+    $cardFlow.AutoScroll = $true
+    $cardFlow.Padding = New-Object System.Windows.Forms.Padding(0, 0, 4, 4)
+    $cardFlow.BackColor = [System.Drawing.Color]::Transparent
+    $page.Controls.Add($cardFlow)
+
+    foreach ($cardInfo in $Cards) {
+        $card = New-Object System.Windows.Forms.Panel
+        $card.Size = New-Object System.Drawing.Size(238, 146)
+        $card.Margin = New-Object System.Windows.Forms.Padding(0, 0, 14, 14)
+        $card.BackColor = [System.Drawing.Color]::White
+        $card.BorderStyle = [System.Windows.Forms.BorderStyle]::FixedSingle
+
+        $cardStatus = New-Object System.Windows.Forms.Label
+        $cardStatus.Text = [string]$cardInfo.Status
+        $cardStatus.Location = New-Object System.Drawing.Point(14, 12)
+        $cardStatus.Size = New-Object System.Drawing.Size(205, 18)
+        $cardStatus.ForeColor = [System.Drawing.Color]::FromArgb(145, 112, 62)
+        $cardStatus.Font = New-Object System.Drawing.Font("Segoe UI", 8, [System.Drawing.FontStyle]::Bold)
+        $card.Controls.Add($cardStatus)
+
+        $cardTitle = New-Object System.Windows.Forms.Label
+        $cardTitle.Text = [string]$cardInfo.Title
+        $cardTitle.Location = New-Object System.Drawing.Point(14, 38)
+        $cardTitle.Size = New-Object System.Drawing.Size(205, 25)
+        $cardTitle.ForeColor = [System.Drawing.Color]::FromArgb(31, 45, 66)
+        $cardTitle.Font = New-Object System.Drawing.Font("Segoe UI Semibold", 11, [System.Drawing.FontStyle]::Bold)
+        $card.Controls.Add($cardTitle)
+
+        $cardDetail = New-Object System.Windows.Forms.Label
+        $cardDetail.Text = [string]$cardInfo.Detail
+        $cardDetail.Location = New-Object System.Drawing.Point(14, 68)
+        $cardDetail.Size = New-Object System.Drawing.Size(205, 62)
+        $cardDetail.ForeColor = [System.Drawing.Color]::FromArgb(105, 119, 139)
+        $cardDetail.Font = New-Object System.Drawing.Font("Segoe UI", 8.5)
+        $cardDetail.AutoEllipsis = $true
+        $card.Controls.Add($cardDetail)
+
+        $cardFlow.Controls.Add($card)
+    }
+
+    $footer = New-Object System.Windows.Forms.Panel
+    $footer.Location = New-Object System.Drawing.Point(0, 420)
+    $footer.Size = New-Object System.Drawing.Size(780, 58)
+    $footer.Anchor = [System.Windows.Forms.AnchorStyles]::Left -bor
+        [System.Windows.Forms.AnchorStyles]::Right -bor
+        [System.Windows.Forms.AnchorStyles]::Bottom
+    $footer.BackColor = [System.Drawing.Color]::FromArgb(232, 238, 246)
+    $page.Controls.Add($footer)
+
+    $footerLabel = New-Object System.Windows.Forms.Label
+    $footerLabel.Text = $FooterText
+    $footerLabel.Location = New-Object System.Drawing.Point(14, 8)
+    $footerLabel.Size = New-Object System.Drawing.Size(748, 42)
+    $footerLabel.ForeColor = [System.Drawing.Color]::FromArgb(75, 91, 112)
+    $footerLabel.Font = New-Object System.Drawing.Font("Segoe UI", 8.5)
+    $footerLabel.TextAlign = [System.Drawing.ContentAlignment]::MiddleLeft
+    $footerLabel.AutoEllipsis = $true
+    $footer.Controls.Add($footerLabel)
+
+    return $page
+}
+
+
+# ServiceDesk read-only workspace.
+# API calls are isolated in the optional ShellOps ServiceDesk module; credentials remain DPAPI-protected.
+$serviceDeskPanel = New-Object System.Windows.Forms.Panel
+$serviceDeskPanel.Location = New-Object System.Drawing.Point(24, 110)
+$serviceDeskPanel.Size = New-Object System.Drawing.Size(800, 500)
+$serviceDeskPanel.Anchor = [System.Windows.Forms.AnchorStyles]::Top -bor
+    [System.Windows.Forms.AnchorStyles]::Bottom -bor
+    [System.Windows.Forms.AnchorStyles]::Left -bor
+    [System.Windows.Forms.AnchorStyles]::Right
+$serviceDeskPanel.Visible = $false
+$serviceDeskPanel.BackColor = [System.Drawing.Color]::Transparent
+$content.Controls.Add($serviceDeskPanel)
+
+# Two-row toolbar. Row 1: status / connection actions / copy / filter.
+# Row 2: request lookup / paging / page-size.
+$sdTop = New-Object System.Windows.Forms.Panel
+$sdTop.Location = New-Object System.Drawing.Point(0, 0)
+$sdTop.Size = New-Object System.Drawing.Size(780, 78)
+$sdTop.BackColor = [System.Drawing.Color]::FromArgb(246, 248, 251)
+$sdTop.Anchor = [System.Windows.Forms.AnchorStyles]::Top -bor [System.Windows.Forms.AnchorStyles]::Left -bor [System.Windows.Forms.AnchorStyles]::Right
+$serviceDeskPanel.Controls.Add($sdTop)
+
+# --- Row 1 ---
+$sdConnectionLabel = New-Object System.Windows.Forms.Label
+$sdConnectionLabel.Text = "NOT CHECKED"
+$sdConnectionLabel.Location = New-Object System.Drawing.Point(0, 6)
+$sdConnectionLabel.Size = New-Object System.Drawing.Size(120, 25)
+$sdConnectionLabel.ForeColor = [System.Drawing.Color]::FromArgb(105, 119, 139)
+$sdConnectionLabel.Font = New-Object System.Drawing.Font("Segoe UI Semibold", 8.5, [System.Drawing.FontStyle]::Bold)
+$sdTop.Controls.Add($sdConnectionLabel)
+
+$sdRefreshButton = New-Object System.Windows.Forms.Button
+$sdRefreshButton.Text = "Refresh"
+$sdRefreshButton.Location = New-Object System.Drawing.Point(125, 4)
+$sdRefreshButton.Size = New-Object System.Drawing.Size(78, 30)
+$sdRefreshButton.FlatStyle = "Flat"
+$sdRefreshButton.FlatAppearance.BorderSize = 0
+$sdRefreshButton.BackColor = [System.Drawing.Color]::FromArgb(37, 99, 160)
+$sdRefreshButton.ForeColor = [System.Drawing.Color]::White
+$sdTop.Controls.Add($sdRefreshButton)
+
+$sdCredButton = New-Object System.Windows.Forms.Button
+$sdCredButton.Text = "Credential…"
+$sdCredButton.Location = New-Object System.Drawing.Point(208, 4)
+$sdCredButton.Size = New-Object System.Drawing.Size(92, 30)
+$sdCredButton.FlatStyle = "Flat"
+$sdCredButton.FlatAppearance.BorderSize = 0
+$sdCredButton.BackColor = [System.Drawing.Color]::FromArgb(229, 235, 243)
+$sdCredButton.ForeColor = [System.Drawing.Color]::FromArgb(31, 45, 66)
+$sdTop.Controls.Add($sdCredButton)
+
+$sdCopyButton = New-Object System.Windows.Forms.Button
+$sdCopyButton.Text = "Copy Details"
+$sdCopyButton.Location = New-Object System.Drawing.Point(305, 4)
+$sdCopyButton.Size = New-Object System.Drawing.Size(110, 30)
+$sdCopyButton.FlatStyle = "Flat"
+$sdCopyButton.FlatAppearance.BorderSize = 0
+$sdCopyButton.BackColor = [System.Drawing.Color]::FromArgb(229, 235, 243)
+$sdCopyButton.ForeColor = [System.Drawing.Color]::FromArgb(31, 45, 66)
+$sdTop.Controls.Add($sdCopyButton)
+
+$sdFilter = New-Object System.Windows.Forms.TextBox
+$sdFilter.Location = New-Object System.Drawing.Point(420, 6)
+$sdFilter.Size = New-Object System.Drawing.Size(190, 26)
+$sdTop.Controls.Add($sdFilter)
+
+# --- Row 2 ---
+$sdLookupLabel = New-Object System.Windows.Forms.Label
+$sdLookupLabel.Text = "Request ID"
+$sdLookupLabel.Location = New-Object System.Drawing.Point(0, 52)
+$sdLookupLabel.Size = New-Object System.Drawing.Size(70, 22)
+$sdLookupLabel.ForeColor = [System.Drawing.Color]::FromArgb(75, 91, 112)
+$sdTop.Controls.Add($sdLookupLabel)
+
+$sdRequestId = New-Object System.Windows.Forms.TextBox
+$sdRequestId.Location = New-Object System.Drawing.Point(72, 48)
+$sdRequestId.Size = New-Object System.Drawing.Size(90, 26)
+$sdTop.Controls.Add($sdRequestId)
+
+$sdLookupButton = New-Object System.Windows.Forms.Button
+$sdLookupButton.Text = "Open"
+$sdLookupButton.Location = New-Object System.Drawing.Point(168, 46)
+$sdLookupButton.Size = New-Object System.Drawing.Size(72, 30)
+$sdLookupButton.FlatStyle = "Flat"
+$sdLookupButton.FlatAppearance.BorderSize = 0
+$sdLookupButton.BackColor = [System.Drawing.Color]::FromArgb(229, 235, 243)
+$sdLookupButton.ForeColor = [System.Drawing.Color]::FromArgb(31, 45, 66)
+$sdTop.Controls.Add($sdLookupButton)
+
+$sdPrevButton = New-Object System.Windows.Forms.Button
+$sdPrevButton.Text = "◀ Prev"
+$sdPrevButton.Location = New-Object System.Drawing.Point(246, 46)
+$sdPrevButton.Size = New-Object System.Drawing.Size(62, 30)
+$sdPrevButton.Enabled = $false
+$sdPrevButton.FlatStyle = "Flat"
+$sdPrevButton.FlatAppearance.BorderSize = 0
+$sdPrevButton.BackColor = [System.Drawing.Color]::FromArgb(229, 235, 243)
+$sdPrevButton.ForeColor = [System.Drawing.Color]::FromArgb(31, 45, 66)
+$sdTop.Controls.Add($sdPrevButton)
+
+$sdNextButton = New-Object System.Windows.Forms.Button
+$sdNextButton.Text = "Next ▶"
+$sdNextButton.Location = New-Object System.Drawing.Point(312, 46)
+$sdNextButton.Size = New-Object System.Drawing.Size(68, 30)
+$sdNextButton.Enabled = $false
+$sdNextButton.FlatStyle = "Flat"
+$sdNextButton.FlatAppearance.BorderSize = 0
+$sdNextButton.BackColor = [System.Drawing.Color]::FromArgb(229, 235, 243)
+$sdNextButton.ForeColor = [System.Drawing.Color]::FromArgb(31, 45, 66)
+$sdTop.Controls.Add($sdNextButton)
+
+$sdRowsLabel = New-Object System.Windows.Forms.Label
+$sdRowsLabel.Text = "Load"
+$sdRowsLabel.Location = New-Object System.Drawing.Point(386, 52)
+$sdRowsLabel.Size = New-Object System.Drawing.Size(38, 22)
+$sdRowsLabel.ForeColor = [System.Drawing.Color]::FromArgb(75, 91, 112)
+$sdTop.Controls.Add($sdRowsLabel)
+
+$sdRowCount = New-Object System.Windows.Forms.ComboBox
+$sdRowCount.Location = New-Object System.Drawing.Point(426, 48)
+$sdRowCount.Size = New-Object System.Drawing.Size(72, 26)
+$sdRowCount.DropDownStyle = [System.Windows.Forms.ComboBoxStyle]::DropDownList
+[void]$sdRowCount.Items.AddRange([object[]]@("25", "50", "100"))
+$sdRowCount.SelectedIndex = 0
+$sdTop.Controls.Add($sdRowCount)
+
+$sdGrid = New-Object System.Windows.Forms.DataGridView
+$sdGrid.Location = New-Object System.Drawing.Point(0, 84)
+$sdGrid.Size = New-Object System.Drawing.Size(780, 174)
+$sdGrid.Anchor = [System.Windows.Forms.AnchorStyles]::Top -bor
+    [System.Windows.Forms.AnchorStyles]::Bottom -bor
+    [System.Windows.Forms.AnchorStyles]::Left -bor
+    [System.Windows.Forms.AnchorStyles]::Right
+$sdGrid.ReadOnly = $true
+$sdGrid.AllowUserToAddRows = $false
+$sdGrid.AllowUserToDeleteRows = $false
+$sdGrid.AllowUserToResizeRows = $false
+$sdGrid.MultiSelect = $false
+$sdGrid.SelectionMode = "FullRowSelect"
+$sdGrid.AutoSizeColumnsMode = "Fill"
+$sdGrid.RowHeadersVisible = $false
+$sdGrid.BackgroundColor = [System.Drawing.Color]::White
+$sdGrid.BorderStyle = "FixedSingle"
+$sdGrid.Columns.Add("Id", "ID") | Out-Null
+$sdGrid.Columns.Add("Subject", "Subject") | Out-Null
+$sdGrid.Columns.Add("Status", "Status") | Out-Null
+$sdGrid.Columns.Add("Requester", "Requester") | Out-Null
+$sdGrid.Columns.Add("Technician", "Technician") | Out-Null
+$sdGrid.Columns["Id"].FillWeight = 12
+$sdGrid.Columns["Subject"].FillWeight = 42
+$sdGrid.Columns["Status"].FillWeight = 14
+$sdGrid.Columns["Requester"].FillWeight = 18
+$sdGrid.Columns["Technician"].FillWeight = 18
+$sdGrid.EnableHeadersVisualStyles = $false
+$sdGrid.ColumnHeadersDefaultCellStyle.BackColor = [System.Drawing.Color]::FromArgb(232, 238, 246)
+$sdGrid.ColumnHeadersDefaultCellStyle.ForeColor = [System.Drawing.Color]::FromArgb(40, 55, 75)
+$sdGrid.ColumnHeadersDefaultCellStyle.Font = New-Object System.Drawing.Font("Segoe UI Semibold", 9, [System.Drawing.FontStyle]::Bold)
+$sdGrid.ColumnHeadersHeight = 34
+$sdGrid.DefaultCellStyle.Font = New-Object System.Drawing.Font("Segoe UI", 9)
+$sdGrid.DefaultCellStyle.ForeColor = [System.Drawing.Color]::FromArgb(45, 56, 70)
+$sdGrid.DefaultCellStyle.SelectionBackColor = [System.Drawing.Color]::FromArgb(215, 230, 247)
+$sdGrid.DefaultCellStyle.SelectionForeColor = [System.Drawing.Color]::FromArgb(25, 45, 70)
+$sdGrid.AlternatingRowsDefaultCellStyle.BackColor = [System.Drawing.Color]::FromArgb(246, 249, 252)
+$sdGrid.RowTemplate.Height = 29
+$sdGrid.CellBorderStyle = "SingleHorizontal"
+$sdGrid.GridColor = [System.Drawing.Color]::FromArgb(229, 234, 241)
+$serviceDeskPanel.Controls.Add($sdGrid)
+
+$sdDetailsTitle = New-Object System.Windows.Forms.Label
+$sdDetailsTitle.Text = "Ticket details"
+$sdDetailsTitle.Location = New-Object System.Drawing.Point(0, 270)
+$sdDetailsTitle.Size = New-Object System.Drawing.Size(200, 24)
+$sdDetailsTitle.Font = New-Object System.Drawing.Font("Segoe UI Semibold", 11, [System.Drawing.FontStyle]::Bold)
+$sdDetailsTitle.ForeColor = [System.Drawing.Color]::FromArgb(31, 45, 66)
+$sdDetailsTitle.Anchor = [System.Windows.Forms.AnchorStyles]::Bottom -bor [System.Windows.Forms.AnchorStyles]::Left
+$serviceDeskPanel.Controls.Add($sdDetailsTitle)
+
+$sdDetails = New-Object System.Windows.Forms.TextBox
+$sdDetails.Location = New-Object System.Drawing.Point(0, 298)
+$sdDetails.Size = New-Object System.Drawing.Size(780, 142)
+$sdDetails.Anchor = [System.Windows.Forms.AnchorStyles]::Bottom -bor
+    [System.Windows.Forms.AnchorStyles]::Left -bor
+    [System.Windows.Forms.AnchorStyles]::Right
+$sdDetails.Multiline = $true
+$sdDetails.ReadOnly = $true
+$sdDetails.ScrollBars = "Vertical"
+$sdDetails.WordWrap = $true
+$sdDetails.BackColor = [System.Drawing.Color]::FromArgb(250, 251, 253)
+$sdDetails.BorderStyle = "FixedSingle"
+$sdDetails.Font = New-Object System.Drawing.Font("Segoe UI", 9)
+$sdDetails.Text = "Select a ticket above or enter a request ID to view its details."
+$serviceDeskPanel.Controls.Add($sdDetails)
+
+$sdFooter = New-Object System.Windows.Forms.Label
+$sdFooter.Text = "READ-ONLY MODE  |  Data is retrieved using your saved technician API key."
+$sdFooter.Location = New-Object System.Drawing.Point(0, 476)
+$sdFooter.Size = New-Object System.Drawing.Size(780, 22)
+$sdFooter.Anchor = [System.Windows.Forms.AnchorStyles]::Bottom -bor
+    [System.Windows.Forms.AnchorStyles]::Left -bor
+    [System.Windows.Forms.AnchorStyles]::Right
+$sdFooter.ForeColor = [System.Drawing.Color]::FromArgb(105, 119, 139)
+$sdFooter.Font = New-Object System.Drawing.Font("Segoe UI", 8)
+$serviceDeskPanel.Controls.Add($sdFooter)
+
+$script:sdRequests = @()
+$script:sdModuleLoaded = $false
+$script:sdPaging = @{ StartIndex = 1; RowCount = 25; HasMore = $false; Total = 0 }
+$script:suppressSelectionChange = $false
+
+function Get-SDValueByPath {
+    param($Object, [string]$Path)
+
+    if ($null -eq $Object -or [string]::IsNullOrWhiteSpace($Path)) { return $null }
+    $current = $Object
+    foreach ($part in $Path.Split('.')) {
+        if ($null -eq $current) { return $null }
+        $property = $current.PSObject.Properties[$part]
+        if ($null -ne $property) {
+            $current = $property.Value
+        }
+        elseif ($current -is [System.Collections.IDictionary] -and $current.Contains($part)) {
+            $current = $current[$part]
+        }
+        else {
+            return $null
+        }
+    }
+    return $current
+}
+
+function Get-SDDisplayValue {
+    param($Object, [string]$Property)
+
+    $value = Get-SDValueByPath -Object $Object -Path $Property
+    if ($null -eq $value) { return "" }
+    if ($value -is [string] -or $value -is [ValueType]) { return [string]$value }
+
+    foreach ($candidate in @('display_value', 'name', 'value')) {
+        $candidateValue = Get-SDValueByPath -Object $value -Path $candidate
+        if ($null -ne $candidateValue -and -not [string]::IsNullOrWhiteSpace([string]$candidateValue)) {
+            return [string]$candidateValue
+        }
+    }
+    return ""
+}
+
+function Convert-SDHtmlToText {
+    param([AllowNull()][string]$Html)
+    if ([string]::IsNullOrWhiteSpace($Html)) { return "" }
+
+    $text = $Html -replace '(?i)<br\s*/?>', "`r`n"
+    $text = $text -replace '(?i)</(div|p|li|tr|h[1-6])\s*>', "`r`n"
+    $text = $text -replace '<[^>]+>', ''
+    $text = [System.Net.WebUtility]::HtmlDecode($text)
+    $text = $text -replace "`r?`n[ \t]*`r?`n[ \t]*`r?`n+", "`r`n`r`n"
+    return $text.Trim()
+}
+
+function Show-SDRequestDetails {
+    param($Request, [switch]$Summary)
+    if (-not $Request) { return }
+
+    $nl = [Environment]::NewLine
+    $lines = @(
+        "Request ID: $(Get-SDDisplayValue $Request 'id')",
+        "Subject: $(Get-SDDisplayValue $Request 'subject')",
+        "Status: $(Get-SDDisplayValue $Request 'status')",
+        "Requester: $(Get-SDDisplayValue $Request 'requester')",
+        "Requester Department: $(Get-SDDisplayValue $Request 'requester.department')",
+        "Technician: $(Get-SDDisplayValue $Request 'technician')",
+        "Group: $(Get-SDDisplayValue $Request 'group')",
+        "Site: $(Get-SDDisplayValue $Request 'site')",
+        "Department: $(Get-SDDisplayValue $Request 'department')",
+        "Created: $(Get-SDDisplayValue $Request 'created_time')",
+        "Assigned: $(Get-SDDisplayValue $Request 'assigned_time')",
+        "Due: $(Get-SDDisplayValue $Request 'due_by_time')",
+        "SLA: $(Get-SDDisplayValue $Request 'sla')",
+        "Template: $(Get-SDDisplayValue $Request 'template')",
+        "Service Category: $(Get-SDDisplayValue $Request 'service_category')",
+        "Overdue: $(Get-SDDisplayValue $Request 'is_overdue')"
+    )
+    $text = $lines -join $nl
+
+    if ($Summary) {
+        $text += $nl + $nl + "Summary view. Double-click this ticket or use Open to retrieve full details."
+    }
+    else {
+        $description = Convert-SDHtmlToText ([string](Get-SDValueByPath $Request 'description'))
+        if ([string]::IsNullOrWhiteSpace($description)) { $description = "(No description returned by the API.)" }
+        $text += $nl + $nl + "Description:" + $nl + $description
+
+        $resolution = Convert-SDHtmlToText ([string](Get-SDValueByPath $Request 'resolution.content'))
+        if ([string]::IsNullOrWhiteSpace($resolution)) { $resolution = "(No resolution recorded.)" }
+        $text += $nl + $nl + "Resolution:" + $nl + $resolution
+
+        $resolvedBy = Get-SDDisplayValue $Request 'resolution.submitted_by'
+        $resolvedOn = Get-SDDisplayValue $Request 'resolution.submitted_on'
+        if ($resolvedBy -or $resolvedOn) {
+            $text += $nl + "Resolved by: $resolvedBy" + $nl + "Resolved on: $resolvedOn"
+        }
+    }
+
+    $sdDetails.Text = $text
+}
+
+# Rebuilds the grid from $script:sdRequests, honoring the current filter text.
+# Suppresses SelectionChanged during population to prevent a stale summary flash.
+function Update-SDGrid {
+    $q = $sdFilter.Text.Trim()
+    $script:suppressSelectionChange = $true
+    try {
+        $sdGrid.Rows.Clear()
+        foreach ($request in $script:sdRequests) {
+            if ($q) {
+                $hay = "$($request.id) $($request.subject) " +
+                       "$((Get-SDDisplayValue $request 'status')) " +
+                       "$((Get-SDDisplayValue $request 'requester')) " +
+                       "$((Get-SDDisplayValue $request 'technician'))"
+                if ($hay -notmatch [regex]::Escape($q)) { continue }
+            }
+            $rowIndex = $sdGrid.Rows.Add(
+                [string]$request.id,
+                [string]$request.subject,
+                (Get-SDDisplayValue $request "status"),
+                (Get-SDDisplayValue $request "requester"),
+                (Get-SDDisplayValue $request "technician")
+            )
+            $sdGrid.Rows[$rowIndex].Tag = $request
+        }
+    } finally {
+        $script:suppressSelectionChange = $false
+    }
+}
+
+function Set-SDWorkingState {
+    param([bool]$Busy, [string]$Message)
+    $sdRefreshButton.Enabled = -not $Busy
+    $sdLookupButton.Enabled = -not $Busy
+    $sdCredButton.Enabled = -not $Busy
+    $sdPrevButton.Enabled = (-not $Busy) -and ($script:sdPaging.StartIndex -gt 1)
+    $sdNextButton.Enabled = (-not $Busy) -and $script:sdPaging.HasMore
+    $sdConnectionLabel.Text = $Message
+    if ($Busy) {
+        $sdConnectionLabel.ForeColor = [System.Drawing.Color]::FromArgb(170, 120, 45)
+        $form.Cursor = [System.Windows.Forms.Cursors]::WaitCursor
+    } else {
+        $form.Cursor = [System.Windows.Forms.Cursors]::Default
+    }
+    [System.Windows.Forms.Application]::DoEvents()
+}
+
+$sdRefreshButton.Add_Click({
+    try {
+        Set-SDWorkingState $true "CONNECTING..."
+        if (-not $script:sdModuleLoaded) {
+            $modulePath = Join-Path $PSScriptRoot "..\addons\servicedesk\ShellOps.ServiceDesk.psm1"
+            if (-not (Test-Path -LiteralPath $modulePath)) {
+                throw "ServiceDesk module not found: $modulePath"
+            }
+            Import-Module -Name $modulePath -Force -ErrorAction Stop
+            $script:sdModuleLoaded = $true
+        }
+
+        $requestedRows = if ($null -ne $sdRowCount.SelectedItem) {
+            [int]$sdRowCount.SelectedItem
+        } else {
+            25
+        }
+        $page = [int]$script:sdPaging.StartIndex
+        $result = Get-ShellOpsServiceDeskRequests -StartIndex $page -RowCount $requestedRows
+        $script:sdRequests = @($result.requests)
+
+        $script:sdPaging.RowCount = $requestedRows
+        $script:sdPaging.HasMore = [bool](Get-SDValueByPath $result 'list_info.has_more_rows')
+        $script:sdPaging.Total = if ((Get-SDValueByPath $result 'list_info.total_count')) {
+            [int](Get-SDValueByPath $result 'list_info.total_count')
+        } else { 0 }
+
+        Update-SDGrid
+
+        $sdConnectionLabel.Text = "CONNECTED  |  $($script:sdRequests.Count) TICKETS"
+        $sdConnectionLabel.ForeColor = [System.Drawing.Color]::FromArgb(38, 132, 86)
+        $sdDetails.Text = "Select a ticket in the list to inspect its details."
+
+        $rangeText = if ($script:sdRequests.Count -gt 0) {
+            "Showing {0:N0}–{1:N0}" -f $page, ($page + $script:sdRequests.Count - 1)
+        } else {
+            "No tickets on this page"
+        }
+        $totalText = if ($script:sdPaging.Total -gt 0) { " of $($script:sdPaging.Total) ticket(s)" } else { "" }
+        $moreText = if ($script:sdPaging.HasMore) { "  More pages available." } else { "" }
+        $sdFooter.Text = "READ-ONLY MODE  |  $rangeText$totalText.$moreText Double-click a row for full details."
+    }
+    catch {
+        $sdConnectionLabel.Text = "CONNECTION ERROR"
+        $sdConnectionLabel.ForeColor = [System.Drawing.Color]::FromArgb(180, 65, 65)
+        $sdDetails.Text = $_.Exception.Message
+        $sdFooter.Text = "READ-ONLY MODE  |  Last request failed; the list above may be stale."
+        $script:sdRequests = @()
+        $sdGrid.Rows.Clear()
+    }
+    finally {
+        Set-SDWorkingState $false $sdConnectionLabel.Text
+    }
+})
+
+$sdLookupButton.Add_Click({
+    try {
+        $requestId = $sdRequestId.Text.Trim()
+        if ($requestId -notmatch '^\d+$') {
+            throw "Enter a numeric request ID."
+        }
+
+        Set-SDWorkingState $true "LOOKING UP..."
+        if (-not $script:sdModuleLoaded) {
+            $modulePath = Join-Path $PSScriptRoot "..\addons\servicedesk\ShellOps.ServiceDesk.psm1"
+            if (-not (Test-Path -LiteralPath $modulePath)) {
+                throw "ServiceDesk module not found: $modulePath"
+            }
+            Import-Module -Name $modulePath -Force -ErrorAction Stop
+            $script:sdModuleLoaded = $true
+        }
+
+        $result = Get-ShellOpsServiceDeskRequest -RequestId $requestId
+        $request = $result.request
+        if (-not $request) {
+            throw "The API returned no request object for ID $requestId."
+        }
+        Show-SDRequestDetails $request
+        $sdConnectionLabel.Text = "CONNECTED  |  REQUEST $requestId"
+        $sdConnectionLabel.ForeColor = [System.Drawing.Color]::FromArgb(38, 132, 86)
+    }
+    catch {
+        $sdConnectionLabel.Text = "LOOKUP FAILED"
+        $sdConnectionLabel.ForeColor = [System.Drawing.Color]::FromArgb(180, 65, 65)
+        $sdDetails.Text = $_.Exception.Message
+    }
+    finally {
+        Set-SDWorkingState $false $sdConnectionLabel.Text
+    }
+})
+
+$sdPrevButton.Add_Click({
+    $step = if ($null -ne $sdRowCount.SelectedItem) { [int]$sdRowCount.SelectedItem } else { 25 }
+    if ($script:sdPaging.StartIndex -gt $step) {
+        $script:sdPaging.StartIndex -= $step
+    } else {
+        $script:sdPaging.StartIndex = 1
+    }
+    $sdRefreshButton.PerformClick()
+})
+
+$sdNextButton.Add_Click({
+    if ($script:sdPaging.HasMore) {
+        $step = if ($null -ne $sdRowCount.SelectedItem) { [int]$sdRowCount.SelectedItem } else { 25 }
+        $script:sdPaging.StartIndex += $step
+        $sdRefreshButton.PerformClick()
+    }
+})
+
+$sdCopyButton.Add_Click({
+    if ([string]::IsNullOrWhiteSpace($sdDetails.Text)) {
+        $status.Text = "Nothing to copy."
+        return
+    }
+    try {
+        [System.Windows.Forms.Clipboard]::SetText($sdDetails.Text)
+        $status.Text = "Ticket details copied to clipboard."
+    }
+    catch {
+        $status.Text = "Copy failed: $($_.Exception.Message)"
+    }
+})
+
+$sdCredButton.Add_Click({
+    $credentialForm = New-Object System.Windows.Forms.Form
+    $credentialForm.Text = "ServiceDesk Credential Manager"
+    $credentialForm.Size = New-Object System.Drawing.Size(510, 250)
+    $credentialForm.MinimumSize = $credentialForm.Size
+    $credentialForm.MaximumSize = $credentialForm.Size
+    $credentialForm.StartPosition = "CenterParent"
+    $credentialForm.FormBorderStyle = [System.Windows.Forms.FormBorderStyle]::FixedDialog
+    $credentialForm.MaximizeBox = $false
+    $credentialForm.MinimizeBox = $false
+    $credentialForm.ShowInTaskbar = $false
+    $credentialForm.Font = New-Object System.Drawing.Font("Segoe UI", 9.5)
+
+    $keyLabel = New-Object System.Windows.Forms.Label
+    $keyLabel.Text = "Technician API key"
+    $keyLabel.Location = New-Object System.Drawing.Point(18, 18)
+    $keyLabel.Size = New-Object System.Drawing.Size(450, 22)
+    $credentialForm.Controls.Add($keyLabel)
+
+    $keyBox = New-Object System.Windows.Forms.TextBox
+    $keyBox.Location = New-Object System.Drawing.Point(18, 45)
+    $keyBox.Size = New-Object System.Drawing.Size(455, 27)
+    $keyBox.UseSystemPasswordChar = $true
+    $keyBox.Anchor = [System.Windows.Forms.AnchorStyles]::Top -bor [System.Windows.Forms.AnchorStyles]::Left -bor [System.Windows.Forms.AnchorStyles]::Right
+    $credentialForm.Controls.Add($keyBox)
+
+    $showKey = New-Object System.Windows.Forms.CheckBox
+    $showKey.Text = "Show key"
+    $showKey.Location = New-Object System.Drawing.Point(18, 77)
+    $showKey.Size = New-Object System.Drawing.Size(100, 22)
+    $showKey.Add_CheckedChanged({ $keyBox.UseSystemPasswordChar = -not $showKey.Checked })
+    $credentialForm.Controls.Add($showKey)
+
+    $savedStatus = New-Object System.Windows.Forms.Label
+    $savedStatus.Location = New-Object System.Drawing.Point(125, 77)
+    $savedStatus.Size = New-Object System.Drawing.Size(345, 22)
+    $savedStatus.ForeColor = [System.Drawing.Color]::FromArgb(90, 106, 128)
+    $credentialForm.Controls.Add($savedStatus)
+
+    $dialogStatus = New-Object System.Windows.Forms.Label
+    $dialogStatus.Location = New-Object System.Drawing.Point(18, 108)
+    $dialogStatus.Size = New-Object System.Drawing.Size(455, 34)
+    $dialogStatus.ForeColor = [System.Drawing.Color]::FromArgb(90, 106, 128)
+    $dialogStatus.Text = "Enter a key to test or save. The key is never displayed after this window closes."
+    $credentialForm.Controls.Add($dialogStatus)
+
+    $testButton = New-Object System.Windows.Forms.Button
+    $testButton.Text = "Test Connection"
+    $testButton.Location = New-Object System.Drawing.Point(18, 157)
+    $testButton.Size = New-Object System.Drawing.Size(112, 32)
+    $credentialForm.Controls.Add($testButton)
+
+    $saveButton = New-Object System.Windows.Forms.Button
+    $saveButton.Text = "Save"
+    $saveButton.Location = New-Object System.Drawing.Point(138, 157)
+    $saveButton.Size = New-Object System.Drawing.Size(78, 32)
+    $credentialForm.Controls.Add($saveButton)
+
+    $removeButton = New-Object System.Windows.Forms.Button
+    $removeButton.Text = "Remove Saved"
+    $removeButton.Location = New-Object System.Drawing.Point(224, 157)
+    $removeButton.Size = New-Object System.Drawing.Size(112, 32)
+    $credentialForm.Controls.Add($removeButton)
+
+    $cancelButton = New-Object System.Windows.Forms.Button
+    $cancelButton.Text = "Close"
+    $cancelButton.Location = New-Object System.Drawing.Point(393, 157)
+    $cancelButton.Size = New-Object System.Drawing.Size(80, 32)
+    $cancelButton.DialogResult = [System.Windows.Forms.DialogResult]::Cancel
+    $credentialForm.CancelButton = $cancelButton
+    $credentialForm.AcceptButton = $saveButton
+    $credentialForm.Controls.Add($cancelButton)
+
+    try {
+        if (-not $script:sdModuleLoaded) {
+            $modulePath = Join-Path $PSScriptRoot "..\addons\servicedesk\ShellOps.ServiceDesk.psm1"
+            if (-not (Test-Path -LiteralPath $modulePath)) { throw "ServiceDesk module not found: $modulePath" }
+            Import-Module -Name $modulePath -Force -ErrorAction Stop
+            $script:sdModuleLoaded = $true
+        }
+
+        $savedExists = Test-ShellOpsServiceDeskCredentialExists
+        $savedStatus.Text = if ($savedExists) { "A protected credential is saved for this Windows user." } else { "No saved credential found." }
+        $removeButton.Enabled = $savedExists
+
+        $testButton.Add_Click({
+            $candidateKey = $keyBox.Text
+            if ([string]::IsNullOrWhiteSpace($candidateKey)) {
+                $dialogStatus.Text = "Enter the API key before testing."
+                $dialogStatus.ForeColor = [System.Drawing.Color]::Firebrick
+                return
+            }
+            $testButton.Enabled = $false
+            $dialogStatus.Text = "Testing authentication and read access..."
+            $dialogStatus.ForeColor = [System.Drawing.Color]::FromArgb(90, 106, 128)
+            [System.Windows.Forms.Application]::DoEvents()
+            try {
+                [void](Test-ShellOpsServiceDeskConnection -ApiKey $candidateKey)
+                $dialogStatus.Text = "Connection successful. The key has not been saved yet."
+                $dialogStatus.ForeColor = [System.Drawing.Color]::FromArgb(38, 132, 86)
+            }
+            catch {
+                $dialogStatus.Text = "Connection test failed: $($_.Exception.Message)"
+                $dialogStatus.ForeColor = [System.Drawing.Color]::Firebrick
+            }
+            finally {
+                $testButton.Enabled = $true
+                $candidateKey = $null
+            }
+        })
+
+        $saveButton.Add_Click({
+            $candidateKey = $keyBox.Text
+            if ([string]::IsNullOrWhiteSpace($candidateKey)) {
+                $dialogStatus.Text = "Enter the API key before saving."
+                $dialogStatus.ForeColor = [System.Drawing.Color]::Firebrick
+                return
+            }
+            $saveButton.Enabled = $false
+            try {
+                # Verify the candidate first. Invalid credentials never replace the existing saved key.
+                [void](Test-ShellOpsServiceDeskConnection -ApiKey $candidateKey)
+                $secureKey = ConvertTo-SecureString -String $candidateKey -AsPlainText -Force
+                try {
+                    Save-ShellOpsServiceDeskCredential -SecureKey $secureKey | Out-Null
+                }
+                finally {
+                    if ($secureKey) { $secureKey.Dispose() }
+                }
+                $dialogStatus.Text = "Connection verified and credential saved securely for this Windows user."
+                $dialogStatus.ForeColor = [System.Drawing.Color]::FromArgb(38, 132, 86)
+                $savedStatus.Text = "A protected credential is saved for this Windows user."
+                $removeButton.Enabled = $true
+                $keyBox.Clear()
+                $credentialForm.DialogResult = [System.Windows.Forms.DialogResult]::OK
+                $credentialForm.Close()
+                $sdConnectionLabel.Text = "CREDENTIAL SAVED"
+                $sdConnectionLabel.ForeColor = [System.Drawing.Color]::FromArgb(38, 132, 86)
+            }
+            catch {
+                $dialogStatus.Text = "Save failed: $($_.Exception.Message)"
+                $dialogStatus.ForeColor = [System.Drawing.Color]::Firebrick
+            }
+            finally {
+                $saveButton.Enabled = $true
+                $candidateKey = $null
+            }
+        })
+
+        $removeButton.Add_Click({
+            if (-not (Test-ShellOpsServiceDeskCredentialExists)) {
+                $dialogStatus.Text = "There is no saved credential to remove."
+                $removeButton.Enabled = $false
+                return
+            }
+            $answer = [System.Windows.Forms.MessageBox]::Show(
+                "Remove the locally saved ServiceDesk credential for this Windows user? This does not revoke the API key on the ServiceDesk server.",
+                "Remove Saved Credential",
+                [System.Windows.Forms.MessageBoxButtons]::YesNo,
+                [System.Windows.Forms.MessageBoxIcon]::Warning)
+            if ($answer -ne [System.Windows.Forms.DialogResult]::Yes) { return }
+            try {
+                [void](Remove-ShellOpsServiceDeskCredential -Confirm:$false)
+                $savedStatus.Text = "No saved credential found."
+                $removeButton.Enabled = $false
+                $dialogStatus.Text = "Local credential file removed. The API key itself remains valid until revoked server-side."
+                $dialogStatus.ForeColor = [System.Drawing.Color]::FromArgb(38, 132, 86)
+                $sdConnectionLabel.Text = "CREDENTIAL REMOVED"
+                $sdConnectionLabel.ForeColor = [System.Drawing.Color]::FromArgb(105, 119, 139)
+            }
+            catch {
+                $dialogStatus.Text = "Removal failed: $($_.Exception.Message)"
+                $dialogStatus.ForeColor = [System.Drawing.Color]::Firebrick
+            }
+        })
+
+        [void]$credentialForm.ShowDialog($form)
+    }
+    catch {
+        $sdConnectionLabel.Text = "CREDENTIAL MANAGER ERROR"
+        $sdConnectionLabel.ForeColor = [System.Drawing.Color]::Firebrick
+        $sdDetails.Text = $_.Exception.Message
+    }
+    finally {
+        $keyBox.Clear()
+        $credentialForm.Dispose()
+    }
+})
+
+$sdFilter.Add_TextChanged({
+    if ($null -eq $script:sdRequests -or $script:sdRequests.Count -eq 0) { return }
+    Update-SDGrid
+})
+
+$sdGrid.Add_SelectionChanged({
+    if ($script:suppressSelectionChange) { return }
+    if ($sdGrid.SelectedRows.Count -gt 0) {
+        $selectedRequest = $sdGrid.SelectedRows[0].Tag
+        # List endpoint objects are summaries; do not pretend they contain full detail fields.
+        if ($selectedRequest) { Show-SDRequestDetails $selectedRequest -Summary }
+    }
+})
+
+$sdGrid.Add_CellDoubleClick({
+    if ($sdGrid.SelectedRows.Count -gt 0) {
+        $selectedRequest = $sdGrid.SelectedRows[0].Tag
+        if ($selectedRequest -and $selectedRequest.id) {
+            $sdRequestId.Text = [string]$selectedRequest.id
+            $sdLookupButton.PerformClick()
+        }
+    }
+})
+
+$horizonPanel = New-WorkspaceLandingPage `
+    -Eyebrow "VMware Horizon Support" `
+    -Summary "A dedicated workspace for VDI troubleshooting. No Horizon server queries or remote actions are performed in this build." `
+    -Cards @(
+        @{ Status = "PLANNED  |  LOCAL WORKFLOW"; Title = "Session lookup"; Detail = "A guided place to collect the desktop name, user, and connection details during a support call." },
+        @{ Status = "PLANNED  |  FUTURE"; Title = "Desktop context"; Detail = "Show desktop type, pool, and relevant session information when an approved data source is available." },
+        @{ Status = "PLANNED  |  FUTURE"; Title = "Troubleshooting notes"; Detail = "Keep common Horizon checks and safe support procedures close at hand." }
+    ) `
+    -FooterText "Horizon integration will be based on the access already available to the helpdesk account. No elevated permissions or server-side changes are assumed."
+$content.Controls.Add($horizonPanel)
+
 # Navigation
 $buttonNames = @(
     "Dashboard",
     "IT Utilities",
+    "ServiceDesk",
+    "Horizon Tools",
     "Admin Consoles"
 )
 
@@ -1339,7 +2152,7 @@ $script:navButtons = @{}
 $y = 28
 
 $brandLabel = New-Object System.Windows.Forms.Label
-$brandLabel.Text = "SHELLOPS  /  HELPDESK TOOLS"
+$brandLabel.Text = "SHELLOPS  /  IT OPERATIONS"
 $brandLabel.Location = New-Object System.Drawing.Point(20, 18)
 $brandLabel.Size = New-Object System.Drawing.Size(170, 24)
 $brandLabel.ForeColor = [System.Drawing.Color]::FromArgb(145, 164, 188)
@@ -1376,6 +2189,8 @@ foreach ($name in $buttonNames) {
         $heading.Text = $selected
         $dashboardPanel.Visible = ($selected -eq "Dashboard")
         $utilityPanel.Visible = ($selected -eq "IT Utilities")
+        $serviceDeskPanel.Visible = ($selected -eq "ServiceDesk")
+        $horizonPanel.Visible = ($selected -eq "Horizon Tools")
         $adminPanel.Visible = ($selected -eq "Admin Consoles")
 
         switch ($selected) {
@@ -1384,6 +2199,12 @@ foreach ($name in $buttonNames) {
             }
             "IT Utilities" {
                 $description.Text = "Local Windows troubleshooting tools."
+            }
+            "ServiceDesk" {
+                $description.Text = "Live, read-only ServiceDesk requests and ticket details."
+            }
+            "Horizon Tools" {
+                $description.Text = "Virtual desktop support workspace. No live Horizon queries are made yet."
             }
             "Admin Consoles" {
                 $description.Text = "Windows management consoles. Remote changes are not performed automatically."
@@ -1445,9 +2266,44 @@ $adminPanel.Add_Resize({
     Set-HostedMmcBounds
 })
 
+# Keep the ServiceDesk workspace aligned as the main window changes size.
+# Note: $serviceDeskPanel now has a single Add_Resize handler; the generic
+# workspace-page handler below intentionally applies only to $horizonPanel.
+$serviceDeskPanel.Add_Resize({
+    $w = [Math]::Max(500, $serviceDeskPanel.ClientSize.Width)
+    $h = [Math]::Max(350, $serviceDeskPanel.ClientSize.Height)
+    $sdTop.Width = $w
+    $sdGrid.Width = $w
+    $sdGrid.Height = [Math]::Max(130, [int](($h - 84) * 0.42))
+    $sdDetailsTitle.Location = New-Object System.Drawing.Point(0, ($sdGrid.Bottom + 12))
+    $sdDetails.Location = New-Object System.Drawing.Point(0, ($sdGrid.Bottom + 40))
+    $sdDetails.Size = New-Object System.Drawing.Size($w, [Math]::Max(70, $h - $sdGrid.Bottom - 100))
+    $sdFooter.Location = New-Object System.Drawing.Point(0, ($h - 24))
+    $sdFooter.Width = $w
+})
+
+# Keep the landing-page card area aligned when the main window is resized.
+# Only $horizonPanel uses this generic handler now (ShellOps 0.2.0-preview - avoids double-handler
+# on $serviceDeskPanel, which has its own workspace-specific handler above).
+foreach ($workspacePage in @($horizonPanel)) {
+    $workspacePage.Add_Resize({
+        foreach ($child in $this.Controls) {
+            if ($child -is [System.Windows.Forms.FlowLayoutPanel]) {
+                $child.Width = [Math]::Max(420, ($this.ClientSize.Width - 20))
+            }
+            elseif ($child -is [System.Windows.Forms.Panel] -and $child.Height -eq 58) {
+                $child.Width = [Math]::Max(420, ($this.ClientSize.Width - 20))
+                $child.Location = New-Object System.Drawing.Point(0, ($this.ClientSize.Height - 58))
+            }
+        }
+    })
+}
+
 # Select Dashboard on startup and establish the active navigation state.
 $dashboardPanel.Visible = $true
 $utilityPanel.Visible = $false
+$serviceDeskPanel.Visible = $false
+$horizonPanel.Visible = $false
 $adminPanel.Visible = $false
 $script:navButtons["Dashboard"].PerformClick()
 

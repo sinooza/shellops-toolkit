@@ -1,35 +1,26 @@
-# Architecture overview
+# Architecture
 
-ShellOps core is a compact PowerShell/Windows Forms application. Integrations are deliberately excluded from the core runtime and maintained as independent add-ons.
+ShellOps is a local Windows desktop application implemented as a PowerShell 7 script using Windows Forms and a small set of native Win32 helper declarations.
 
-## Entry point
+## Main application
 
-`src/ShellOps.ps1` builds the Windows Forms interface, manages core page navigation, runs local diagnostic commands, launches optional local tools, and hosts the MMC consoles. It does not import add-ons or make ticketing/VDI API calls.
+src/ShellOps.ps1 owns the window, navigation, page layout, local diagnostics, external-tool launch behavior, MMC hosting, ServiceDesk presentation, and Horizon placeholder. The application remains event-driven and intentionally keeps its existing code-behind-style structure.
 
-## Native Windows helpers
+## Native Windows integration
 
-The main script compiles two small C# helper types with `Add-Type`:
+The main script declares two uniquely named C# helper types at runtime: ShellOpsCueBannerV2 applies a native edit-control cue banner; ShellOpsNativeWindowV2 wraps Win32 calls used to locate an MMC window, adjust its styles and parent it into the host panel. The V2 suffix avoids collisions with older helper types already loaded in a long-lived PowerShell process.
 
-- `ShellOpsCueBanner` applies a native edit-control cue banner.
-- `ShellOpsNativeWindow` wraps the Win32 calls used to locate an MMC window, adjust its styles and host it inside a WinForms panel.
+## ServiceDesk integration
 
-The native helper type names are unique to ShellOps to avoid collisions with older loaded helper types in a long-running PowerShell process. Do not rename these types casually without considering PowerShell's process-wide type loading behavior.
+The UI loads addons/servicedesk/ShellOps.ServiceDesk.psm1 on demand. The module requires SHELLOPS_SERVICEDESK_BASE_URL, validates an HTTPS /api/v3 endpoint, and uses the ManageEngine SDP v3 media type and authtoken header. It implements GET-only operations. API keys are serialized as a PSCredential to a per-user LocalAppData file; on Windows, the secure string is protected using DPAPI for that user.
 
-## Optional add-ons
+## External tools and privileges
 
-Add-ons live under `addons/<name>/`. The core does not auto-discover, import, execute, or update them. Each add-on must provide its own documentation, dependency declaration, configuration guidance, security notes and tests. Users install and invoke add-ons explicitly.
-
-The ServiceDesk Plus add-on currently contains a standalone read-only API module. It is not connected to the ShellOps graphical interface. No Horizon add-on is included; the former placeholder page has been removed.
-
-## External tools
-
-- MMC snap-ins are launched from Windows and hosted best-effort inside the application.
-- Dameware MRC is launched as an installed external executable. ShellOps does not bundle Dameware.
+- DHCP, Active Directory Users and Computers, and Print Management are launched as MMC snap-ins and hosted best-effort inside a WinForms panel.
+- Dameware MRC is an optional locally installed executable. It is not redistributed.
+- All operations use the current user's security context. ShellOps does not request elevation automatically.
+- The Horizon workspace is a placeholder and makes no broker or infrastructure calls.
 
 ## Design constraints
 
-- Keep the core local-first and usable without add-ons.
-- Avoid automatic elevation.
-- Add-ons must not be loaded implicitly.
-- Keep credentials and tenant-specific settings out of source and examples.
-- Prefer small, isolated changes over broad UI refactors because the application is a single large script with event-driven state.
+Keep the core local-first; do not silently elevate or weaken execution policy; keep ServiceDesk read-only until write operations have a verified API contract and explicit confirmation UX; keep tenant-specific configuration and credentials out of source control.

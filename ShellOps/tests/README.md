@@ -1,5 +1,9 @@
 # Tests
 
-The current application is a Windows-only PowerShell/WinForms desktop tool. The repository currently provides a manual verification checklist in `docs/TESTING.md`; automated Pester coverage has not yet been added.
+Validate-Source.ps1 performs static validation:
 
-Contributors should record the exact Windows and PowerShell versions used and should never include private tenant data, API keys, customer records or credential files in test artifacts.
+- Parses the application and ServiceDesk module using the PowerShell language parser.
+- Verifies required repository files and exported ServiceDesk functions.
+- Rejects legacy product branding and the former organization-specific ServiceDesk hostname.
+
+These checks do not run the Windows Forms UI, call a ServiceDesk server, or validate MMC embedding. Those require the manual Windows workstation checklist in docs/TESTING.md.

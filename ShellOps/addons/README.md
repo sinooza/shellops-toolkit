@@ -1,8 +1,5 @@
-# Optional add-ons
+# Optional integrations
 
-This directory contains integrations maintained separately from the ShellOps core. Add-ons are not loaded automatically by the desktop application. Review their source and documentation before use.
+Optional integrations live in separate subdirectories. Review their code, requirements, network behavior and security model before use.
 
-- [ServiceDesk Plus](servicedesk/README.md): standalone read-only API module.
-- Horizon: no add-on is currently included. A future integration must be implemented and reviewed as a separate package; the core contains no Horizon code or UI.
-
-Each add-on should document supported versions, permissions, network access, data handling, configuration, installation, removal and testing.
+The ServiceDesk module is loaded by the ServiceDesk workspace only when an operator initiates an action. It requires an explicitly configured HTTPS API v3 endpoint and provides read-only request retrieval. No other add-ons are included in this preview.
