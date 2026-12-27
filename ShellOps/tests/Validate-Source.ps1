@@ -18,3 +18,18 @@ if ($appText -notmatch 'ShellOpsNativeWindowV2' -or $appText -notmatch 'ShellOps
 if ($appText -notmatch 'ShellOps\.ServiceDesk\.psm1') { throw 'Application does not reference the packaged ServiceDesk module.' }
 if ($moduleText -notmatch 'SHELLOPS_SERVICEDESK_BASE_URL' -or $moduleText -notmatch 'Method Get') { throw 'ServiceDesk module must use configurable endpoint and GET-only requests.' }
 Write-Host 'ShellOps static source validation passed.' -ForegroundColor Green
+
+$functions = @(
+    'Save-ShellOpsServiceDeskCredential',
+    'Remove-ShellOpsServiceDeskCredential',
+    'Test-ShellOpsServiceDeskCredentialExists',
+    'Get-ShellOpsServiceDeskCredential',
+    'Test-ShellOpsServiceDeskConnection',
+    'Get-ShellOpsServiceDeskRequests',
+    'Get-ShellOpsServiceDeskRequest'
+)
+foreach ($functionName in $functions) {
+    if ($moduleText -notmatch ("(?im)^function\s+{0}\b" -f [regex]::Escape($functionName))) {
+        throw "Required ServiceDesk function missing: $functionName"
+    }
+}
