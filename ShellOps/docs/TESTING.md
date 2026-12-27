@@ -1,59 +1,59 @@
 # Verification checklist
 
-The ShellOps-branded build needs a Windows workstation verification pass before a public release. The original internal baseline was reported as tested, but the rebrand and public packaging still need to be rechecked.
+Static PowerShell parser validation runs in GitHub Actions. It does not execute the GUI or validate native MMC embedding. A Windows workstation verification pass is required before production use.
 
-## Environment record
-
-Record these details with every test run:
+## Record the environment
 
 - Windows edition, version and build.
-- PowerShell version (`$PSVersionTable` output).
-- Process architecture (`[Environment]::Is64BitProcess`).
+- PowerShell version and process architecture.
 - Installed RSAT / MMC components.
 - Whether Dameware MRC is installed and its version.
+- Whether a test ServiceDesk API v3 endpoint is available.
 
 ## Launch and dashboard
 
-- [ ] Launch `src\ShellOps.ps1` using PowerShell 7.2+ on Windows.
-- [ ] Confirm the window title and header say ShellOps / Helpdesk Tools.
-- [ ] Confirm dashboard fields populate and no previous-company or internal product labels remain.
-- [ ] Confirm navigation contains only Dashboard, IT Utilities and Admin Consoles.
-- [ ] Resize the main window and navigate between all pages.
+- [ ] Launch src\\ShellOps.ps1 using PowerShell 7.2+.
+- [ ] Confirm window title, header and navigation say ShellOps.
+- [ ] Confirm dashboard fields populate and no legacy product or tenant branding appears.
+- [ ] Resize the window and navigate across all workspaces.
+- [ ] Confirm the app works without ServiceDesk configuration.
 
 ## IT Utilities
 
-- [ ] Run ping against a reachable host and an unreachable host.
-- [ ] Verify reply address, time and TTL display.
-- [ ] Verify packet count and continuous mode start/stop behavior.
-- [ ] Verify late ping callbacks do not overwrite a later run's results.
-- [ ] Run DNS lookup for a valid hostname and an invalid hostname.
-- [ ] Verify System Info and Network Info output.
+- [ ] Run a finite ping and verify reply details.
+- [ ] Start and stop continuous ping.
+- [ ] Resolve a hostname and an IP address.
+- [ ] Load System Info and Network Info.
 - [ ] Verify Copy Results and Clear.
-- [ ] If Dameware is installed, open MRC with no target and with a target; verify target is copied to clipboard.
+- [ ] If Dameware is installed, launch MRC with and without a target.
 
 ## Admin Consoles
 
-For each installed console:
+- [ ] Open each installed snap-in: DHCP, Active Directory Users and Computers, and Print Management.
+- [ ] Verify the console is embedded in the host panel.
+- [ ] Resize the application while a console is open.
+- [ ] Switch consoles and close the application; confirm the launched MMC process is handled as documented.
+- [ ] Test missing snap-in behavior.
 
-- [ ] Open DHCP (`dhcpmgmt.msc`).
-- [ ] Open Active Directory Users and Computers (`dsa.msc`).
-- [ ] Open Print Management (`printmanagement.msc`).
-- [ ] Confirm the console is hosted in the ShellOps workspace.
-- [ ] Switch between consoles and navigate away/back.
-- [ ] Close ShellOps and confirm its launched MMC process is cleaned up as intended.
-- [ ] Test on the Windows versions the project intends to support. MMC embedding is best-effort and may vary by snap-in/build.
+## ServiceDesk (optional, read-only)
 
-## Core/add-on separation
+- [ ] Configure SHELLOPS_SERVICEDESK_BASE_URL with a test HTTPS /api/v3 endpoint.
+- [ ] Test a valid API key without saving it.
+- [ ] Save the key and verify the credential file exists under the current user's LocalAppData.
+- [ ] Restart ShellOps and verify the saved key is readable for the same Windows user.
+- [ ] Verify request paging, filtering, request lookup and details.
+- [ ] Remove the locally saved credential and verify the server-side API key is not revoked.
+- [ ] Confirm only GET requests are made.
 
-- [ ] Launch the core when the `addons` directory is absent.
-- [ ] Confirm the core makes no ServiceDesk or Horizon connections.
-- [ ] Confirm no ServiceDesk or Horizon page, navigation entry, or placeholder is present.
-- [ ] Confirm add-on modules are not imported or executed automatically.
-- [ ] Test an add-on separately using its own documentation and test tenant.
+## Horizon placeholder
 
-## Public-source hygiene
+- [ ] Confirm the page is clearly marked as planned / placeholder.
+- [ ] Confirm no Horizon broker queries or remote actions are performed.
 
-- [ ] Search the entire repository for previous company/product names, internal hostnames, internal IPs, user names, tenant URLs, API keys and customer information.
-- [ ] Confirm `.gitignore` excludes local settings, logs, credential exports and backups.
-- [ ] Run the GitHub Actions static-analysis workflow.
-- [ ] Select and add an open-source license before calling the repository open source.
+## Release gate
+
+- [ ] Static validation passes in GitHub Actions.
+- [ ] Manual workstation checklist is completed and recorded.
+- [ ] No internal URLs, customer data, credentials, private IP plans or tenant-specific configuration are present in the repository.
+
+Do not describe the preview as production-validated until the workstation checklist has been completed.
